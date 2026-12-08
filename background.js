@@ -21,7 +21,7 @@ async function handle(message, sender) {
     await chrome.storage.local.set({ [KEY]: state });
     // Inject into the already-open tab; later page loads get it from the manifest.
     await chrome.scripting.executeScript({
-      target: { tabId: state.tabId },
+      target: { tabId: state.tabId, allFrames: true },
       files: ["content.js"]
     });
     return { ok: true };
@@ -54,9 +54,11 @@ async function handle(message, sender) {
     const state = await getState();
     if (!state || sender.tab?.id !== state.tabId) return {};
     // Only arm on the exact page refreshing was started on.
-    if (stripHash(sender.url) !== state.url) return {};
-    state.nextRefreshAt = Date.now() + state.intervalMs;
-    await chrome.storage.local.set({ [KEY]: state });
+    if (stripHash(sender.tab?.url) !== state.url) return {};
+    if (sender.frameId === 0) {
+      state.nextRefreshAt = Date.now() + state.intervalMs;
+      await chrome.storage.local.set({ [KEY]: state });
+    }
     return { intervalMs: state.intervalMs, url: state.url };
   }
 }
