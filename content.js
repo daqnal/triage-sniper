@@ -11,16 +11,26 @@
   const processedRows = new WeakSet();
 
   function flashTicket(ticketRow) {
-    for (const cell of ticketRow.cells) {
+    const flashes = [...ticketRow.cells].map((cell) => {
       const originalColor = getComputedStyle(cell).backgroundColor;
-      cell.animate([
+      return cell.animate([
         { backgroundColor: originalColor },
         { backgroundColor: "#ff2222" },
         { backgroundColor: originalColor }
       ], {
         duration: 700,
         iterations: 6
-      });
+      }).finished;
+    });
+    // Color the cells once the flash ends: Chrome may not repaint animated
+    // cells for a color set on their row.
+    Promise.all(flashes).then(() => highlightTicket(ticketRow), () => {});
+  }
+
+  function highlightTicket(ticketRow) {
+    for (const cell of ticketRow.cells) {
+      // Same color as ServiceNow's cell hover.
+      cell.style.backgroundColor = "rgb(var(--now-color--primary-0, 221, 237, 233))";
     }
   }
 
@@ -30,7 +40,7 @@
     const sound = ticketSounds[Math.floor(Math.random() * ticketSounds.length)];
     const audio = new Audio(chrome.runtime.getURL(`assets/sfx/${sound}`));
     audio.play().catch((error) => {
-      console.warn("Unable to play the new-ticket sound:", error);
+      console.warn("Unable to play the new-ticket sound: " + sound, error);
     });
   }
 
@@ -145,6 +155,8 @@
     countdownStarted = true;
     targetUrl = res.url;
     if (ticketTable) scanTickets(ticketTable, processedRows);
+    // The ticket list can sit in an iframe; only the top page runs the timer.
+    if (window !== window.top) return;
     timer = setTimeout(() => location.reload(), res.intervalMs);
 
     // ServiceNow can change the URL without a page load. Pause when you leave
